@@ -30,8 +30,21 @@ function decodeXmlText(value) {
   return value.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g, (_, ref) => {
     if (ref[0] !== '#') return XML_ENTITIES[ref];
     const cp = ref[1] === 'x' ? Number.parseInt(ref.slice(2), 16) : Number.parseInt(ref.slice(1), 10);
+    // Like expat, refuse references to characters XML does not allow (and out-of-range numbers,
+    // which would make String.fromCodePoint throw a RangeError).
+    if (!isXmlChar(cp)) throw new SitemapError(`Invalid sitemap XML: reference to invalid character number (&${ref};)`);
     return String.fromCodePoint(cp);
   });
+}
+
+/** XML 1.0 `Char` production. */
+function isXmlChar(cp) {
+  return (
+    cp === 0x9 || cp === 0xa || cp === 0xd ||
+    (cp >= 0x20 && cp <= 0xd7ff) ||
+    (cp >= 0xe000 && cp <= 0xfffd) ||
+    (cp >= 0x10000 && cp <= 0x10ffff)
+  );
 }
 
 function gunzip(data, limit) {
