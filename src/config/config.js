@@ -40,7 +40,10 @@ const FIELDS = {
   ai_api_key: ['secret', null],
   ai_model: ['optstr', null],
   ai_base_url: ['optstr', null],
-  ai_timeout_seconds: ['float', 60.0],
+  // Per provider call. Vercel stops the function at 60 s (vercel.json maxDuration) and a failed
+  // primary call may be followed by one fallback call, so 2 x 25 s leaves room for the rest of
+  // the request. Keep 2 x AI_TIMEOUT_SECONDS well under the platform limit.
+  ai_timeout_seconds: ['float', 25.0, { gt: 0 }],
   ai_temperature: ['float', 0.2],
 
   // Secondary AI provider, tried once when the primary one fails (e.g. Gemini 503 -> Groq).
