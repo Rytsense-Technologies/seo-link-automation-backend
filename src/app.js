@@ -18,7 +18,8 @@ import pagesRoutes from './routes/pages.js';
 import crawlRoutes from './routes/crawl.js';
 import interlinkRoutes from './routes/interlink.js';
 
-const MAX_BODY_BYTES = 100 * 1024 * 1024;
+// Default request body limit. The bulk page upsert route sets its own, larger limit (routes/sites.js).
+const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MEDIA_TYPE = /^\s*[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+\s*(?:;.*)?$/s;
 
 class JsonBodyError extends Error {
@@ -59,8 +60,8 @@ export async function buildApp({ settings = null, deps = {}, logger = false } = 
   const app = Fastify({
     logger,
     exposeHeadRoutes: false,
-    // Uvicorn/Starlette impose no body limit (bulk page upserts can be large); Fastify's default is
-    // 1 MiB. Keep a generous bound instead of none.
+    // Uvicorn/Starlette impose no body limit; Fastify's default is 1 MiB. Only bulk page upserts
+    // need large bodies, so they get a route-level limit and everything else gets 5 MiB.
     bodyLimit: MAX_BODY_BYTES,
   });
   app.decorate('settings', getAppSettings());

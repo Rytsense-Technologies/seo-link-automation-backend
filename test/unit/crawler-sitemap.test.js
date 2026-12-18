@@ -34,6 +34,13 @@ describe('sitemaps', () => {
     expect(() => parseSitemap(Buffer.from('<urlset><url>'), { maxBytes: MB })).toThrow(SitemapError);
   });
 
+  it('rejects out-of-range numeric character references instead of crashing', () => {
+    for (const ref of ['&#x110000;', '&#99999999;', '&#0;', '&#xD800;']) {
+      const xml = `<?xml version="1.0"?><urlset ${NS}><url><loc>${BASE}/a${ref}</loc></url></urlset>`;
+      expect(() => parseSitemap(Buffer.from(xml), { maxBytes: MB }), ref).toThrow(SitemapError);
+    }
+  });
+
   it('a sitemap index discovers pages not linked in navigation', async () => {
     const mock = new MockSite();
     mock.add('/robots.txt', 200, `User-agent: *\nDisallow:\nSitemap: ${BASE}/sitemap_index.xml\n`);

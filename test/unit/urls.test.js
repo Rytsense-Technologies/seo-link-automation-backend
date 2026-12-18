@@ -21,5 +21,7 @@ describe('core url helpers', () => {
     expect(sameHost('https://www.example.com/a', 'https://example.com/b')).toBe(true);
     expect(sameHost('https://example.com/a', 'https://other.com/a')).toBe(false);
     expect(siteRelative('https://example.com/a/b?x=1')).toBe('/a/b?x=1');
+    expect(siteRelative('https://example.com//a//b?x=1')).toBe('/a//b?x=1');
+    expect(siteRelative('https://example.com//evil.example/x')).toBe('/evil.example/x');
   });
 });

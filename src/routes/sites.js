@@ -2,6 +2,8 @@
 
 import { ERROR_RESPONSES, normaliseUuid, uuid } from '../schemas/common.js';
 
+const MAX_BULK_UPSERT_BODY_BYTES = 100 * 1024 * 1024;
+
 export default async function sitesRoutes(app) {
   app.post(
     '/sites',
@@ -35,6 +37,9 @@ export default async function sitesRoutes(app) {
   app.put(
     '/sites/:site_id/pages',
     {
+      // Up to 1000 pages with full content_html per request (PageBulkUpsert), so this route keeps
+      // a large bound; the app-wide default is much smaller (app.js).
+      bodyLimit: MAX_BULK_UPSERT_BODY_BYTES,
       schema: {
         tags: ['pages'],
         summary: 'Upsert Pages',
