@@ -45,10 +45,15 @@ export function sameHost(url, other) {
   return Boolean(a) && a === b;
 }
 
-/** Path + query, used as the href for internal links. */
+/**
+ * Path + query, used as the href for internal links. A path that starts with several slashes is
+ * collapsed to one: otherwise the href came out as "////x", which browsers read as a link to
+ * another host ("x").
+ */
 export function siteRelative(url) {
   const parts = urlsplit(url);
-  return urlunsplit(['', '', parts.path || '/', parts.query, '']);
+  const path = (parts.path || '/').replace(/^\/{2,}/, '/');
+  return urlunsplit(['', '', path, parts.query, '']);
 }
 
 export function urlPath(url) {

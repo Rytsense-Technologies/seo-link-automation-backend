@@ -267,7 +267,11 @@ export function parseAiResponse(raw, candidates) {
       logger.warn(`AI returned unknown target id ${item.target_page_id}; discarded`);
       return;
     }
-    if (item.target_url && urlKey(absolutise(item.target_url, candidate.page.url)) !== urlKey(candidate.page.url)) {
+    // The prompt shows siteRelative(url), which collapses a leading "//" in the path, so accept
+    // that form as well as the stored URL.
+    const returnedKey = item.target_url ? urlKey(absolutise(item.target_url, candidate.page.url)) : null;
+    const shownKey = urlKey(absolutise(siteRelative(candidate.page.url), candidate.page.url));
+    if (returnedKey !== null && returnedKey !== urlKey(candidate.page.url) && returnedKey !== shownKey) {
       discarded.set(item.target_page_id, 'TARGET_URL_MISMATCH');
       logger.warn(`AI changed URL for target ${item.target_page_id}; discarded`);
       return;
