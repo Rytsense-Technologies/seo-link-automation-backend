@@ -18,7 +18,7 @@ const OPEN_WITHOUT_KEY_NODE_ENVS = new Set(['development', 'test']);
  * Whether the API may run without API_KEY: only when NODE_ENV is explicitly "development" or
  * "test" (Vitest sets "test"). Anywhere else a missing key fails closed.
  */
-export function allowMissingApiKey(nodeEnv = process.env.NODE_ENV) {
+export function allowMissingApiKey(nodeEnv) {
   return OPEN_WITHOUT_KEY_NODE_ENVS.has(nodeEnv);
 }
 
@@ -28,11 +28,14 @@ export function allowMissingApiKey(nodeEnv = process.env.NODE_ENV) {
  * every request is refused with 503, unless NODE_ENV is development/test (see
  * allowMissingApiKey). The key is never logged.
  */
-export function requireApiKey(getSettings, { nodeEnv } = {}) {
+export function requireApiKey(getSettings, options = {}) {
+  // An explicit nodeEnv (even undefined, meaning "NODE_ENV unset") wins over process.env.
+  const hasNodeEnv = Object.prototype.hasOwnProperty.call(options, 'nodeEnv');
   return async (request) => {
+    const nodeEnv = hasNodeEnv ? options.nodeEnv : process.env.NODE_ENV;
     const expected = getSettings().api_key;
     if (expected === null || expected === undefined || !pyStrip(expected)) {
-      if (allowMissingApiKey(nodeEnv ?? process.env.NODE_ENV)) return;
+      if (allowMissingApiKey(nodeEnv)) return;
       throw new AppError('API key authentication is not configured', { code: 'AUTH_NOT_CONFIGURED', statusCode: 503 });
     }
     const provided = request.headers['x-api-key'];
