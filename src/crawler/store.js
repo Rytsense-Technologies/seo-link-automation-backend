@@ -2,6 +2,7 @@
 
 import { connect, getPool, runQuery } from '../db/pool.js';
 import { ConflictError } from '../utils/errors.js';
+import { logger } from '../utils/logger.js';
 import { urlKey } from '../utils/urls.js';
 import { PageService } from '../db/queries/pages.js';
 
@@ -47,22 +48,37 @@ export class PgCrawlStore {
   /**
    * Session-level PostgreSQL advisory lock on a dedicated connection. Prevents two crawls of the
    * same site running concurrently (a pooled connection could be reused by other queries).
+   * If the lock or unlock statement fails, the session may still hold the lock, so the connection
+   * is destroyed instead of going back to the pool (closing it makes PostgreSQL drop the lock).
    */
   async siteLock(siteId, fn) {
     const client = await connect(this.pool);
     const key = `crawl:${siteId}`;
+    let brokenConnection;
     try {
-      const { rows } = await runQuery(client, 'SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired', [key]);
+      let rows;
+      try {
+        ({ rows } = await runQuery(client, 'SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired', [key]));
+      } catch (err) {
+        brokenConnection = err;
+        throw err;
+      }
       if (!rows[0].acquired) {
         throw new ConflictError('A crawl for this site is already running', { code: 'CRAWL_IN_PROGRESS' });
       }
       try {
         return await fn();
       } finally {
-        await runQuery(client, 'SELECT pg_advisory_unlock(hashtextextended($1, 0))', [key]);
+        try {
+          await runQuery(client, 'SELECT pg_advisory_unlock(hashtextextended($1, 0))', [key]);
+        } catch (err) {
+          // Don't hide fn's result/error; dropping the connection below releases the lock.
+          brokenConnection = err;
+          logger.warn(`Advisory unlock failed for ${key}; closing the connection to release it (${err.message})`);
+        }
       }
     } finally {
-      client.release();
+      client.release(brokenConnection);
     }
   }
 }
