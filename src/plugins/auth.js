@@ -1,29 +1,40 @@
-/** Optional API-key authentication for the /api routes (app/core/security.py). */
+/** API-key authentication for the /api routes (app/core/security.py). */
 
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { AppError } from '../utils/errors.js';
 import { pyStrip } from '../utils/pytext.js';
 
 /** Constant-time string comparison (like `secrets.compare_digest`). */
 export function constantTimeEqual(a, b) {
-  const x = Buffer.from(String(a), 'utf8');
-  const y = Buffer.from(String(b), 'utf8');
-  if (x.length !== y.length) {
-    timingSafeEqual(y, y); // keep timing independent of where the mismatch is
-    return false;
-  }
+  // Compare fixed-length digests so neither the mismatch position nor the key length leaks.
+  const x = createHash('sha256').update(String(a), 'utf8').digest();
+  const y = createHash('sha256').update(String(b), 'utf8').digest();
   return timingSafeEqual(x, y);
+}
+
+const OPEN_WITHOUT_KEY_NODE_ENVS = new Set(['development', 'test']);
+
+/**
+ * Whether the API may run without API_KEY: only when NODE_ENV is explicitly "development" or
+ * "test" (Vitest sets "test"). Anywhere else a missing key fails closed.
+ */
+export function allowMissingApiKey(nodeEnv = process.env.NODE_ENV) {
+  return OPEN_WITHOUT_KEY_NODE_ENVS.has(nodeEnv);
 }
 
 /**
  * preValidation hook: runs after the body is parsed and before validation, so a missing key
- * wins over validation errors exactly like the FastAPI dependency. Disabled when API_KEY is
- * empty/unset. The key is never logged.
+ * wins over validation errors exactly like the FastAPI dependency. When API_KEY is empty/unset
+ * every request is refused with 503, unless NODE_ENV is development/test (see
+ * allowMissingApiKey). The key is never logged.
  */
-export function requireApiKey(getSettings) {
+export function requireApiKey(getSettings, { nodeEnv } = {}) {
   return async (request) => {
     const expected = getSettings().api_key;
-    if (expected === null || expected === undefined || !pyStrip(expected)) return;
+    if (expected === null || expected === undefined || !pyStrip(expected)) {
+      if (allowMissingApiKey(nodeEnv ?? process.env.NODE_ENV)) return;
+      throw new AppError('API key authentication is not configured', { code: 'AUTH_NOT_CONFIGURED', statusCode: 503 });
+    }
     const provided = request.headers['x-api-key'];
     if (provided === undefined || !constantTimeEqual(provided, expected)) {
       throw new AppError('Invalid or missing API key', { code: 'UNAUTHORIZED', statusCode: 401 });

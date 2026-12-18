@@ -16,6 +16,9 @@ Requires Node ≥ 22 and PostgreSQL. It reads the same `.env` as Python (`DATABA
 `AI_PROVIDER`, `AI_API_KEY`, `API_KEY`, `CRAWLER_*`, `INTERLINK_*`; see `.env.example`).
 Both `postgresql://` and SQLAlchemy-style `postgresql+psycopg://` URLs are accepted.
 
+`/api` routes require the `X-API-Key` header to match `API_KEY`. If `API_KEY` is empty or unset,
+the `/api` routes answer 503, unless `NODE_ENV` is `development` or `test` (then no key is needed).
+
 ```bash
 npm install
 npm run db:migrate      # empty DB only: creates the schema at Alembic revision 20260922_0001
